@@ -1,50 +1,134 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report
+- Version change: unversioned template → 1.0.0
+- Modified principles:
+  - [PRINCIPLE_1_NAME] → 1) Secure-by-Default, Untrusted Inputs
+  - [PRINCIPLE_2_NAME] → 2) MVP-First, Keep It Simple
+  - [PRINCIPLE_3_NAME] → 3) Quality Gates Are Non-Negotiable
+  - [PRINCIPLE_4_NAME] → 4) Clear Contracts Between Frontend and Backend
+  - [PRINCIPLE_5_NAME] → 5) Observable, Explainable Failures
+- Added sections:
+  - Technology Defaults (ASP.NET Core + Blazor WASM)
+  - Workflow & Review Expectations
+- Removed sections: none
+- Templates requiring updates:
+  - ✅ .specify/templates/plan-template.md (already has “Constitution Check” gate placeholder)
+  - ✅ .specify/templates/spec-template.md (no constitution-specific coupling)
+  - ✅ .specify/templates/tasks-template.md (no constitution-specific coupling)
+- Follow-up TODOs: none
+-->
+
+# RSS Feed Reader Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### 1) Secure-by-Default, Untrusted Inputs
+All external inputs are untrusted (user-entered URLs, HTTP responses, feed XML, and any rendered content).
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+Non-negotiables:
+- Backend endpoints MUST validate and normalize inputs at the API boundary (even if the UI is “trusted”).
+- When feed fetching is introduced (Extended-MVP+), the backend MUST implement SSRF defenses:
+  - Only allow `http`/`https` URLs.
+  - Block localhost / private / link-local IP ranges and hostnames that resolve to them.
+  - Enforce strict timeouts and cancellation; do not allow unbounded downloads.
+  - Limit redirects (count + target validation) and enforce maximum response sizes.
+- XML parsing MUST be configured safely (no DTD processing; bounded parsing) to avoid XXE/billion laughs.
+- UI MUST treat feed/content fields as untrusted:
+  - Default display is plain text (title + link).
+  - MUST NOT render raw HTML unless it is explicitly sanitized by a proven sanitizer library.
+- Secrets MUST NOT be committed. Local config stays local (use appsettings.*.json patterns safely, ignore secrets).
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+Rationale: The project’s future scope (fetching arbitrary internet feeds) creates classic SSRF/XSS/XML risks.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### 2) MVP-First, Keep It Simple
+We deliver value in the smallest safe increments aligned to stakeholder MVP scope.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+Rules:
+- MVP MUST remain “subscription list management only” unless a spec explicitly promotes to Extended-MVP.
+- Don’t introduce persistence, background polling, complex domain modeling, or advanced UI patterns in MVP.
+- Prefer the simplest implementation that is still clean:
+  - In-memory storage for MVP is acceptable by design.
+  - No speculative abstractions “for later.”
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+Rationale: This is a proof-of-concept; complexity is only added when the next phase demands it.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### 3) Quality Gates Are Non-Negotiable
+Code quality is a feature. Maintainability is enforced continuously, not “after MVP”.
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+Rules:
+- Code MUST build cleanly with no warnings in CI for the chosen .NET version (treat warnings as errors where feasible).
+- Formatting MUST be consistent (use .editorconfig + `dotnet format` or equivalent).
+- Nullability MUST be enabled (nullable reference types) and respected.
+- New backend business logic MUST include automated tests (unit tests at minimum).
+- Any security-relevant change (HTTP fetching, parsing, content rendering) MUST include tests for:
+  - invalid/malicious inputs
+  - timeouts/cancellation
+  - size limits / bounds
+  - sanitization behavior (if applicable)
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+Rationale: The project is small, so there is no excuse for unclear code, flaky behavior, or regressions.
+
+### 4) Clear Contracts Between Frontend and Backend
+Frontend (Blazor WASM) and backend (ASP.NET Core Web API) communicate via explicit, versioned contracts.
+
+Rules:
+- API endpoints MUST use DTOs (not domain objects leaked by accident) and MUST validate request models.
+- Changes to request/response shapes MUST be documented in the feature spec and reviewed for breakage.
+- CORS MUST be explicit and minimal:
+  - Only allow the known frontend origins from launch settings during dev.
+  - Do not use “allow any origin” except in a temporary debugging scenario with explicit justification.
+
+Rationale: Contract clarity prevents fragile UI coupling and makes future persistence/features easier.
+
+### 5) Observable, Explainable Failures
+When something fails, we can explain it quickly without leaking secrets.
+
+Rules:
+- Backend MUST use structured logging and MUST NOT log secrets or full sensitive payloads.
+- Error handling MUST be user-appropriate:
+  - MVP: simple, clear messages (no stack traces in UI).
+  - Extended-MVP+: errors distinguish network failure vs parse failure vs invalid URL (still concise).
+- Long operations (fetching) MUST be cancellable and MUST time out deterministically.
+
+Rationale: Observability and deterministic failure modes are key for security and maintainability.
+
+## Technology Defaults (ASP.NET Core Web API + Blazor WASM)
+
+Defaults:
+- Target a current .NET LTS version (recommend .NET 8 LTS unless repo constraints require otherwise).
+- Use `System.Text.Json` by default.
+- Backend HTTP:
+  - Use `HttpClientFactory` and named/typed clients when fetching feeds is introduced.
+  - Always set `Timeout` and pass `CancellationToken`.
+- Frontend HTTP:
+  - Read API base URL from configuration (do not hardcode); keep ports consistent with launchSettings.
+- Configuration:
+  - Environment-specific settings via appsettings + launch profiles.
+  - No secrets in config files committed to repo.
+
+## Workflow & Review Expectations
+
+- Every change MUST map to a spec/plan/task (even small changes can be a short spec note).
+- PRs MUST be reviewable:
+  - Small, focused diffs
+  - Clear description of what changed and how to verify
+- Before merge, reviewers MUST verify:
+  - Constitution principles are not violated (explicitly call out any exception + rationale)
+  - Build passes
+  - Tests pass (when tests exist / are applicable)
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+- This constitution is the source of truth for engineering decisions and quality gates.
+- Amendments:
+  - MUST include a rationale in the commit/PR description.
+  - MUST update the Sync Impact Report at the top of this document.
+- Versioning policy (SemVer):
+  - MAJOR: removing/redefining a principle or materially weakening a gate
+  - MINOR: adding a new principle/section or materially expanding requirements
+  - PATCH: clarifications, examples, wording fixes without changing intent
+- Compliance:
+  - Plans MUST include a “Constitution Check” gate (as prompted by the plan template).
+  - Any violation MUST be documented (what, why, and why no simpler alternative).
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-05-25 | **Last Amended**: 2026-05-25
